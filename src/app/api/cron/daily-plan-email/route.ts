@@ -16,6 +16,8 @@ import {
   weekSummary,
 } from "@/lib/dailyPlanEmail";
 import { sendDailyPlanEmail } from "@/lib/email";
+import { fillRoutines } from "@/lib/planRoutines";
+import { editPlanOnServer } from "@/lib/planServerEdit";
 import { prisma } from "@/lib/prisma";
 import { reportServerError } from "@/lib/rollbar/server";
 
@@ -84,6 +86,22 @@ export async function GET(request: Request) {
   const due = recipients
     .map((recipient) => ({ recipient, day: localDay(now, recipient.settings?.timeZone) }))
     .filter(({ recipient, day }) => recipient.email && recipient.settings?.dailyPlanEmailSentDay !== day);
+
+  // Repeating tasks are written a week ahead when the plan opens; top them up
+  // here too, so today's routine is in the email even if the plan wasn't opened.
+  for (const { recipient, day } of due) {
+    if (!recipient.planDocumentId || !JSON.stringify(recipient.planDocument?.content ?? null).includes('"planRoutines"')) continue;
+    try {
+      const content = await editPlanOnServer({
+        documentId: recipient.planDocumentId,
+        actorId: recipient.id,
+        edit: (state) => fillRoutines(state, day),
+      });
+      if (content && recipient.planDocument) recipient.planDocument.content = content;
+    } catch (error) {
+      await reportServerError(error, { source: "cron", operation: "daily-plan-email-routines", userId: recipient.id });
+    }
+  }
 
   // The AI notes are a bonus: a failure or a slow run sends the email without them.
   // On Sunday, people with the weekly review get it in place of the daily notes.

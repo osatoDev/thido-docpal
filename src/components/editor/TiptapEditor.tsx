@@ -9,6 +9,7 @@ import {
 } from "react";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import { hasDayHeaders, todayDay } from "@/lib/documentDays";
+import { fillRoutines } from "@/lib/planRoutines";
 import { getEditorExtensions } from "@/lib/editorExtensions";
 import { ConflictRecovery } from "@/components/conflicts/ConflictRecovery";
 import { Toolbar } from "./Toolbar";
@@ -18,6 +19,7 @@ import { applyDocumentPreferencesToDom } from "./extensions/DocumentPreferences"
 import { DocumentOutline } from "./DocumentOutline";
 import { DocumentTabs } from "./DocumentTabs";
 import { MoveTaskDialog } from "./MoveTaskDialog";
+import { RepeatTaskDialog } from "./RepeatTaskDialog";
 import { TableContextMenu } from "./TableContextMenu";
 import { TableConversionDialog } from "./TableConversionDialog";
 import { useEditorHashNavigation } from "./useEditorHashNavigation";
@@ -396,6 +398,14 @@ export function TiptapEditor({
       .focus()
       .run();
   }, [editor, isPlan]);
+
+  // Repeating tasks get their copies written a week ahead whenever the plan
+  // opens. Only the browser knows the person's local date.
+  useEffect(() => {
+    if (!isPlan || !editor || !canEditNow) return;
+    const tr = fillRoutines(editor.state, todayDay());
+    if (tr) editor.view.dispatch(tr);
+  }, [editor, isPlan, canEditNow]);
 
   useEffect(() => {
     // Tiptap emits an update by default, even when the content is unchanged.
@@ -820,6 +830,7 @@ export function TiptapEditor({
       </div>
 
       {editor && canEditNow ? <MoveTaskDialog editor={editor} /> : null}
+      {editor && canEditNow && isPlan ? <RepeatTaskDialog editor={editor} /> : null}
 
       {pendingTablePaste ? (
         <TableConversionDialog

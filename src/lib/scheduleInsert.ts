@@ -3,7 +3,7 @@ import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { validDay } from "@/lib/documentDays";
 
 /** Top-level blocks that sit after the writing and must stay last. */
-const TRAILING_NODE_TYPES = new Set(["footnote", "documentPreferences", "planProjects"]);
+const TRAILING_NODE_TYPES = new Set(["footnote", "documentPreferences", "planProjects", "planRoutines"]);
 const TIME_PREFIX = /^([01]\d|2[0-3]):([0-5]\d)\b/;
 
 export type ScheduledTask = { date: string; time: string | null; task: string };
@@ -94,7 +94,7 @@ export function insertScheduledTask(state: EditorState, entry: ScheduledTask): T
 }
 
 /** Writes a task item, with any subtasks, under a day, in time order. */
-function insertTaskItem(state: EditorState, date: string, item: ProseMirrorNode): Transaction | null {
+export function insertTaskItem(state: EditorState, date: string, item: ProseMirrorNode): Transaction | null {
   const { schema, doc } = state;
   if (!validDay(date) || !schema.nodes.taskList || !schema.nodes.dayHeader) return null;
   const tr = state.tr;

@@ -105,7 +105,7 @@ function daySections(content: unknown) {
     }
     // A project's list is not on any day.
     if (block.type === "projectHeader") { current = null; continue; }
-    if (block.type === "footnote" || block.type === "documentPreferences" || block.type === "planProjects") continue;
+    if (block.type === "footnote" || block.type === "documentPreferences" || block.type === "planProjects" || block.type === "planRoutines") continue;
     current?.push(block);
   }
   return sections;
@@ -205,7 +205,7 @@ export function planContextText(content: unknown, today: string): string {
       projects.push({ name: clean(plainText(block)) || "Untitled project", blocks: current });
       continue;
     }
-    if (block.type === "footnote" || block.type === "documentPreferences" || block.type === "planProjects") continue;
+    if (block.type === "footnote" || block.type === "documentPreferences" || block.type === "planProjects" || block.type === "planRoutines") continue;
     current?.push(block);
   }
   const render = (blocks: JsonNode[]) => {

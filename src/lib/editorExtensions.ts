@@ -30,6 +30,10 @@ import {
   PlanProjectsNode,
   TaskProjectAttribute,
 } from "@/components/editor/extensions/PlanProjects";
+import {
+  PlanRoutinesNode,
+  TaskRoutineAttribute,
+} from "@/components/editor/extensions/PlanRoutines";
 import { ProjectHeader } from "@/components/editor/extensions/ProjectHeader";
 import { PageBreak } from "@/components/editor/extensions/PageBreak";
 import {
@@ -103,6 +107,8 @@ export function getEditorExtensions(
     DocumentPreferences,
     PlanProjectsNode,
     TaskProjectAttribute,
+    PlanRoutinesNode,
+    TaskRoutineAttribute,
     TableOfContents,
     TableOfContentsCommands,
     FootnoteReference,

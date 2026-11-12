@@ -20,6 +20,8 @@ const TASK_ITEM_MOVE_META = "taskItemMovement";
 /** Dispatched on the editor DOM; the editor opens a date picker for the item. */
 export const MOVE_TASK_TO_DAY_EVENT = "thido:move-task-to-day";
 export type MoveTaskToDayDetail = { position: number };
+/** Dispatched on the editor DOM; the editor opens the repeat options for the item. */
+export const REPEAT_TASK_EVENT = "thido:repeat-task";
 
 export type TaskItemMoveDirection = "up" | "down";
 
@@ -181,6 +183,23 @@ function createMoveToDayButton(onClick: () => void) {
   return button;
 }
 
+function createRepeatButton(onClick: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "task-item-move-button task-item-repeat-button";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "task-item-day-icon");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M12.5 6.5A4.75 4.75 0 0 0 4 5M3.5 9.5A4.75 4.75 0 0 0 12 11M4 2.5V5h2.5M12 13.5V11H9.5");
+  svg.append(path);
+  button.append(svg);
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("click", onClick);
+  return button;
+}
+
 function createDeleteButton(onDelete: () => void) {
   const button = document.createElement("button");
   button.type = "button";
@@ -268,6 +287,20 @@ export const MovableTaskItem = TaskItem.extend<MovableTaskItemOptions>({
             })
           : null;
 
+      const repeatButton =
+        showMoveControls && props.editor.schema.nodes.planRoutines && props.editor.schema.nodes.dayHeader
+          ? createRepeatButton(() => {
+              if (!props.editor.isEditable || typeof props.getPos !== "function") return;
+              const position = props.getPos();
+              if (typeof position !== "number") return;
+              props.editor.view.dom.dispatchEvent(
+                new CustomEvent<MoveTaskToDayDetail>(REPEAT_TASK_EVENT, {
+                  detail: { position },
+                }),
+              );
+            })
+          : null;
+
       const updateControls = () => {
         const position =
           typeof props.getPos === "function" ? props.getPos() : undefined;
@@ -283,6 +316,12 @@ export const MovableTaskItem = TaskItem.extend<MovableTaskItemOptions>({
             !canMoveTaskItem(props.editor.state, position, "down");
         }
         if (dayButton) dayButton.ariaLabel = `Move to another day: ${label}`;
+        if (repeatButton) {
+          const repeating = typeof currentNode.attrs.routine === "string" && !!currentNode.attrs.routine;
+          repeatButton.dataset.active = repeating ? "true" : "false";
+          repeatButton.ariaLabel = `${repeating ? "Repeats" : "Repeat"}: ${label}`;
+          repeatButton.title = repeating ? "Repeats. Change or stop" : "Repeat this task";
+        }
         deleteButton.ariaLabel = `Delete checklist item: ${label}`;
         deleteButton.hidden = currentNode.attrs.checked !== true;
       };
@@ -290,6 +329,7 @@ export const MovableTaskItem = TaskItem.extend<MovableTaskItemOptions>({
       if (upButton) controls.append(upButton);
       if (downButton) controls.append(downButton);
       if (dayButton) controls.append(dayButton);
+      if (repeatButton) controls.append(repeatButton);
       controls.append(deleteButton);
       listItem.insertBefore(controls, listItem.firstChild);
       updateControls();
