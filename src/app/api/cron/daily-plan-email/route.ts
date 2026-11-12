@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import {
@@ -17,6 +18,7 @@ import {
 } from "@/lib/dailyPlanEmail";
 import { sendDailyPlanEmail } from "@/lib/email";
 import { fillRoutines } from "@/lib/planRoutines";
+import { planReplyAddress } from "@/lib/planReply";
 import { editPlanOnServer } from "@/lib/planServerEdit";
 import { prisma } from "@/lib/prisma";
 import { reportServerError } from "@/lib/rollbar/server";
@@ -79,6 +81,7 @@ export async function GET(request: Request) {
       planDocumentId: true,
       stripeSubscriptionStatus: true,
       createdAt: true,
+      planReplyToken: true,
       planDocument: { select: { content: true } },
       settings: { select: { timeZone: true, dailyPlanEmailSentDay: true } },
     },
@@ -147,6 +150,18 @@ export async function GET(request: Request) {
     }
   });
 
+  // Each morning email can be replied to, to add tasks, once replies are set up.
+  const replyDomain = process.env.PLAN_REPLY_DOMAIN?.trim().toLowerCase() || null;
+  const replyAddress = async (recipient: (typeof recipients)[number]) => {
+    if (!replyDomain) return null;
+    let token = recipient.planReplyToken;
+    if (!token) {
+      token = randomBytes(16).toString("hex");
+      await prisma.user.update({ where: { id: recipient.id }, data: { planReplyToken: token } });
+    }
+    return planReplyAddress(token, replyDomain);
+  };
+
   let sent = 0;
   for (const { recipient, day, review } of planned) {
     if (!recipient.email) continue;
@@ -164,6 +179,7 @@ export async function GET(request: Request) {
               notes: reviews.get(recipient.id) ?? null,
             }
           : null,
+        replyTo: await replyAddress(recipient),
       });
       await prisma.userSettings.upsert({
         where: { userId: recipient.id },

@@ -124,6 +124,11 @@ export default function PrivacyPage() {
           Daily email in Settings.
         </p>
         <p>
+          The Sunday weekly review works the same way. When you reply to the
+          daily email to add tasks, Thido reads your reply with plain rules,
+          not AI, and adds each line to your plan.
+        </p>
+        <p>
           We select provider accounts and commercial services intended for API
           use and apply available data controls appropriate to Thido. Provider
           retention periods and permitted processing may differ. We require each
@@ -184,8 +189,8 @@ export default function PrivacyPage() {
                     Resend
                   </a>
                 </td>
-                <td>Transactional email delivery</td>
-                <td>Email address and verification, reset, or service email content, including the tasks in the daily email</td>
+                <td>Transactional email delivery, and receiving replies to the daily email</td>
+                <td>Email address and verification, reset, or service email content, including the tasks in the daily email and the text of your replies to it</td>
               </tr>
               <tr>
                 <td>

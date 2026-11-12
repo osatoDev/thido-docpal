@@ -93,6 +93,20 @@ export function insertScheduledTask(state: EditorState, entry: ScheduledTask): T
   return insertTaskItem(state, entry.date, taskItemNode(schema, text));
 }
 
+/** Writes several tasks as one transaction; null when none could be written. */
+export function insertScheduledTasks(state: EditorState, entries: ScheduledTask[]): Transaction | null {
+  const tr = state.tr;
+  let written = 0;
+  for (const entry of entries) {
+    const current = EditorState.create({ doc: tr.doc, schema: state.schema });
+    const insert = insertScheduledTask(current, entry);
+    if (!insert) continue;
+    insert.steps.forEach(step => tr.step(step));
+    written += 1;
+  }
+  return written ? tr : null;
+}
+
 /** Writes a task item, with any subtasks, under a day, in time order. */
 export function insertTaskItem(state: EditorState, date: string, item: ProseMirrorNode): Transaction | null {
   const { schema, doc } = state;

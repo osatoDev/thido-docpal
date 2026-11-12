@@ -50,6 +50,7 @@ async function sendEmail({
   previewUrl,
   idempotencyKey,
   from,
+  replyTo,
 }: {
   to: string | string[];
   subject: string;
@@ -59,6 +60,7 @@ async function sendEmail({
   idempotencyKey?: string;
   /** Defaults to the account sender (AUTH_EMAIL_FROM). */
   from?: string;
+  replyTo?: string;
 }) {
   const resend = getResend();
 
@@ -78,6 +80,7 @@ async function sendEmail({
       subject,
       text,
       html,
+      ...(replyTo ? { replyTo } : {}),
     },
     idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : undefined,
   );
@@ -502,6 +505,7 @@ export async function sendDailyPlanEmail({
   summary,
   insights,
   week,
+  replyTo,
 }: {
   email: string;
   userId: string;
@@ -510,6 +514,8 @@ export async function sendDailyPlanEmail({
   insights?: { feedback: string[]; suggestions: string[] } | null;
   /** Sunday's weekly review: the past seven days, with notes when the AI call worked. */
   week?: { summary: WeekSummary; notes: { review: string[]; nextWeek: string[] } | null } | null;
+  /** The personal address replies go to; replies add tasks to the plan. */
+  replyTo?: string | null;
 }) {
   const url = appUrl("/plan");
   const settingsUrl = appUrl("/settings");
@@ -562,10 +568,14 @@ export async function sendDailyPlanEmail({
       (summary.doneYesterday.length ? summary.doneYesterday.map(dailyLineText).join("\n") : "Nothing checked off.") +
       insightsText +
       weekText +
+      (replyTo ? `\n\nReply to add tasks, one per line, like "Dentist Thursday 3pm".` : "") +
       `\n\nOpen your plan: ${url}\n\nThido sends this every morning. If you'd rather not get it, you can turn it off in Settings: ${settingsUrl}`,
     html: emailShell(
       formatDay(day),
-      `${heading("Today")}${todayHtml}${heading("Checked off yesterday")}${doneHtml}${insightsHtml}${weekHtml}`,
+      `${heading("Today")}${todayHtml}${heading("Checked off yesterday")}${doneHtml}${insightsHtml}${weekHtml}` +
+        (replyTo
+          ? `<p style="margin:8px 0 0;color:#55636e">Reply to add tasks, one per line, like &ldquo;Dentist Thursday 3pm&rdquo;.</p>`
+          : ""),
       "Open your plan",
       url,
       {
@@ -575,6 +585,79 @@ export async function sendDailyPlanEmail({
     ),
     previewUrl: url,
     idempotencyKey: `daily-plan-${userId}-${day}`,
+    from: process.env.PLANNER_EMAIL_FROM ?? "Thido <planner@thido.ai>",
+    replyTo: replyTo ?? undefined,
+  });
+}
+
+/** Checks a Resend webhook's signature and returns its event; throws if it doesn't match. */
+export function verifyResendWebhook(payload: string, headers: Headers, webhookSecret: string) {
+  const resend = getResend();
+  if (!resend) throw new Error("RESEND_API_KEY is not configured.");
+  // Resend signs webhooks the Svix way.
+  return resend.webhooks.verify({
+    payload,
+    headers: {
+      id: headers.get("svix-id") ?? "",
+      timestamp: headers.get("svix-timestamp") ?? "",
+      signature: headers.get("svix-signature") ?? "",
+    },
+    webhookSecret,
+  });
+}
+
+/** The text of an email received at the reply domain, or null if Resend has none. */
+export async function receivedEmailText(emailId: string): Promise<string | null> {
+  const resend = getResend();
+  if (!resend) return null;
+  const { data, error } = await resend.emails.receiving.get(emailId);
+  if (error || !data) throw new Error(`Couldn't read the received email: ${error?.message ?? "no data"}`);
+  if (data.text) return data.text;
+  // Fall back to the HTML as plain lines when a mail app sent no text part.
+  return data.html
+    ? data.html
+        .replace(/<blockquote[\s\S]*$/i, "")
+        .replace(/<(br|\/p|\/div|\/li)[^>]*>/gi, "\n")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+    : null;
+}
+
+/** Tells someone what their reply added to the plan, or why it added nothing. */
+export async function sendPlanReplyConfirmation({
+  email,
+  emailId,
+  added,
+  freePlanEnded,
+}: {
+  email: string;
+  emailId: string;
+  added: { date: string; text: string }[];
+  freePlanEnded?: boolean;
+}) {
+  const url = appUrl(freePlanEnded ? "/billing" : "/plan");
+  const lines = added.map((task) => `${task.text} (${formatDay(task.date)})`);
+  const [subject, intro] = freePlanEnded
+    ? ["Your free plan has ended", "Thido didn't add anything, because your free plan has ended. Upgrade to Pro to keep adding tasks by email."]
+    : added.length
+      ? [`Added ${added.length} task${added.length === 1 ? "" : "s"} to your plan`, "From your reply:"]
+      : ["Nothing added to your plan", "Thido couldn't find a task in your reply. Write one task per line, like \"Dentist Thursday 3pm\"."];
+  const items = added
+    .map((task) => `<li style="margin:0 0 6px;color:#18232b">${escapeHtml(task.text)} <span style="color:#66737d">&middot; ${escapeHtml(formatDay(task.date))}</span></li>`)
+    .join("");
+  await sendEmail({
+    to: email,
+    subject,
+    text: `${intro}${lines.length ? `\n${lines.map((line) => `- ${line}`).join("\n")}` : ""}\n\n${url}`,
+    html: emailShell(
+      subject,
+      `${escapeHtml(intro)}${items ? `<ul style="margin:12px 0 0;padding-left:20px">${items}</ul>` : ""}`,
+      freePlanEnded ? "View plans" : "Open your plan",
+      url,
+    ),
+    previewUrl: url,
+    idempotencyKey: `plan-reply-${emailId}`,
     from: process.env.PLANNER_EMAIL_FROM ?? "Thido <planner@thido.ai>",
   });
 }
