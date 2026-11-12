@@ -25,6 +25,7 @@ import { TableConversionDialog } from "./TableConversionDialog";
 import { useEditorHashNavigation } from "./useEditorHashNavigation";
 import { announceSavedRevision, useRemoteEditWatch } from "./useRemoteEditWatch";
 import { RemoteEditNotice } from "@/components/conflicts/RemoteEditNotice";
+import { FreePlanEndedNotice } from "@/components/settings/FreePlanEndedNotice";
 import {
   UserMenu,
   type UserMenuProfile,
@@ -63,6 +64,8 @@ type Props = {
   /** The person's one plan: fixed title, edit lock across windows, today's day on first open. */
   isPlan?: boolean;
   checklistMoveControls?: boolean;
+  /** Set when the Free plan has ended: the editor is read-only and says why. */
+  freePlanEndedAt?: string | null;
 };
 
 type DocumentSave = {
@@ -100,6 +103,7 @@ export function TiptapEditor({
   currentUser,
   isPlan = false,
   checklistMoveControls = true,
+  freePlanEndedAt = null,
 }: Props) {
   const autosaveDelayMs = AUTOSAVE_DELAY_SECONDS * 1000;
   const [title, setTitle] = useState(initialTitle);
@@ -177,7 +181,7 @@ export function TiptapEditor({
   const titleManuallySetRef = useRef(initialTitleManuallySet);
   const pendingTablePasteRef = useRef<PendingTablePaste | null>(null);
   const documentImportingRef = useRef(false);
-  const canEditNow = !documentConflict && !editedElsewhere;
+  const canEditNow = !documentConflict && !editedElsewhere && !freePlanEndedAt;
 
   const updateRevision = useCallback((nextRevision: number) => {
     revisionRef.current = nextRevision;
@@ -741,6 +745,8 @@ export function TiptapEditor({
         <h1 className="print-document-title editor-title hidden font-display text-4xl font-normal tracking-[-0.035em]">
           {title}
         </h1>
+
+        {freePlanEndedAt ? <FreePlanEndedNotice endedAt={freePlanEndedAt} /> : null}
 
         {editedElsewhere && !documentConflict ? (
           <RemoteEditNotice onReload={reloadLatestDocument} />

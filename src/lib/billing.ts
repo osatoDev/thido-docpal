@@ -2,6 +2,7 @@ import "server-only";
 
 import type Stripe from "stripe";
 
+import { prisma } from "@/lib/prisma";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
 
 const PAID_SUBSCRIPTION_STATUSES = new Set([
@@ -23,6 +24,62 @@ export function hasPaidSubscription(status: string | null) {
 /** Paid plans are on sale once the Pro price is configured. */
 export function paidPlansLive() {
   return !!process.env.STRIPE_PRO_PRICE_ID?.trim();
+}
+
+/** How long the Free plan lasts before the plan turns read-only. */
+export const FREE_PLAN_MONTHS = 3;
+
+/**
+ * The day paid plans went on sale (PAID_PLANS_LAUNCH_DATE, YYYY-MM-DD).
+ * Null while they are not on sale, or the date is missing: Free never ends.
+ */
+export function paidPlansLaunchDate(): Date | null {
+  const value = process.env.PAID_PLANS_LAUNCH_DATE?.trim();
+  if (!paidPlansLive() || !value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+/** Free lasts three months from sign-up, or from launch for people who joined in the beta. */
+export function freePlanEndsAt(createdAt: Date, launch: Date) {
+  const end = new Date(Math.max(createdAt.getTime(), launch.getTime()));
+  const day = end.getUTCDate();
+  end.setUTCMonth(end.getUTCMonth() + FREE_PLAN_MONTHS);
+  // Nov 30 plus three months is the end of February, not early March.
+  if (end.getUTCDate() !== day) end.setUTCDate(0);
+  return end;
+}
+
+export type PlanAccess =
+  | { kind: "pro" }
+  | { kind: "free"; endsAt: Date | null }
+  | { kind: "ended"; endedAt: Date };
+
+/** What someone can do: Pro, Free (until `endsAt`), or a Free plan that has ended. */
+export function planAccess({
+  subscriptionStatus,
+  createdAt,
+  now = new Date(),
+  launch = paidPlansLaunchDate(),
+}: {
+  subscriptionStatus: string | null;
+  createdAt: Date;
+  now?: Date;
+  launch?: Date | null;
+}): PlanAccess {
+  if (hasPaidSubscription(subscriptionStatus)) return { kind: "pro" };
+  if (!launch) return { kind: "free", endsAt: null };
+  const endsAt = freePlanEndsAt(createdAt, launch);
+  return now < endsAt ? { kind: "free", endsAt } : { kind: "ended", endedAt: endsAt };
+}
+
+/** Plan access for a user by id; null if they don't exist. */
+export async function planAccessForUser(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { stripeSubscriptionStatus: true, createdAt: true },
+  });
+  return user ? planAccess({ subscriptionStatus: user.stripeSubscriptionStatus, createdAt: user.createdAt }) : null;
 }
 
 export function stripeObjectId(

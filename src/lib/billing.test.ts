@@ -1,9 +1,13 @@
 import type Stripe from "stripe";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import {
   decideSubscriptionLifecycleEmail,
+  freePlanEndsAt,
   hasPaidSubscription,
+  planAccess,
   subscriptionSnapshot,
   wasRecentlyDowngraded,
 } from "@/lib/billing";
@@ -172,5 +176,29 @@ describe("wasRecentlyDowngraded", () => {
         now,
       }),
     ).toBe(false);
+  });
+});
+
+describe("Free plan length", () => {
+  const launch = new Date("2027-01-15T00:00:00Z");
+
+  it("runs three months from launch for beta users and from sign-up after", () => {
+    expect(freePlanEndsAt(new Date("2026-10-01T09:00:00Z"), launch).toISOString()).toBe("2027-04-15T00:00:00.000Z");
+    expect(freePlanEndsAt(new Date("2027-02-03T09:00:00Z"), launch).toISOString()).toBe("2027-05-03T09:00:00.000Z");
+    expect(freePlanEndsAt(new Date("2027-11-30T09:00:00Z"), launch).toISOString()).toBe("2028-02-29T09:00:00.000Z");
+  });
+
+  it("never ends while paid plans have no launch date", () => {
+    expect(planAccess({ subscriptionStatus: null, createdAt: new Date("2020-01-01"), launch: null })).toEqual({ kind: "free", endsAt: null });
+  });
+
+  it("ends after three months unless they pay", () => {
+    const createdAt = new Date("2026-10-01T09:00:00Z");
+    expect(planAccess({ subscriptionStatus: null, createdAt, launch, now: new Date("2027-04-14T23:00:00Z") }).kind).toBe("free");
+    expect(planAccess({ subscriptionStatus: "canceled", createdAt, launch, now: new Date("2027-04-15T00:00:00Z") })).toEqual({
+      kind: "ended",
+      endedAt: new Date("2027-04-15T00:00:00Z"),
+    });
+    expect(planAccess({ subscriptionStatus: "active", createdAt, launch, now: new Date("2028-01-01") })).toEqual({ kind: "pro" });
   });
 });

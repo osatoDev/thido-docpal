@@ -6,6 +6,7 @@ import { getEditorSettings } from "@/app/documents/[id]/edit/EditDocumentPageCon
 import { TiptapEditor } from "@/components/editor/TiptapEditor";
 import { PlanTimeZoneSync } from "@/components/editor/PlanTimeZoneSync";
 import { auth } from "@/lib/auth";
+import { planAccessForUser } from "@/lib/billing";
 import { recordDocumentAccess } from "@/lib/documentAccess";
 import { getOrCreatePlan, PLAN_TITLE } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
@@ -19,9 +20,10 @@ export default async function PlanPage() {
   }
 
   const plan = await getOrCreatePlan(session.user.id);
-  const [document, settings] = await Promise.all([
+  const [document, settings, access] = await Promise.all([
     prisma.document.findUniqueOrThrow({ where: { id: plan.id } }),
     getEditorSettings(session.user.id),
+    planAccessForUser(session.user.id),
   ]);
   recordDocumentAccess(document.id);
 
@@ -42,6 +44,7 @@ export default async function PlanPage() {
       initialRevision={document.revision}
       currentUser={session.user}
       checklistMoveControls={settings?.checklistMoveControls ?? true}
+      freePlanEndedAt={access?.kind === "ended" ? access.endedAt.toISOString() : null}
     />
     </>
   );

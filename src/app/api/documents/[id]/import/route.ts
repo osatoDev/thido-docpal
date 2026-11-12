@@ -7,7 +7,8 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 
 import { auth } from "@/lib/auth";
-import { unauthorizedResponse } from "@/lib/apiResponses";
+import { freePlanEndedResponse, unauthorizedResponse } from "@/lib/apiResponses";
+import { planAccessForUser } from "@/lib/billing";
 import { getDocumentForUser, lockDocumentRow } from "@/lib/documentAuth";
 import { recordDocumentRevision } from "@/lib/documentRevisions";
 import { getEditorExtensions } from "@/lib/editorExtensions";
@@ -115,6 +116,9 @@ export async function POST(request: Request, { params }: Params) {
     const response = await unauthorizedResponse();
     response.headers.set("x-thido-request-id", requestId);
     return response;
+  }
+  if ((await planAccessForUser(session.user.id))?.kind === "ended") {
+    return freePlanEndedResponse();
   }
   if (!checkRateLimit(`document-import:${session.user.id}`, 10, 60 * 60_000)) {
     return await errorResponse(

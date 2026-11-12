@@ -6,7 +6,7 @@ import {
   type DailyEmailInsights,
   type WeeklyReviewNotes,
 } from "@/lib/ai/planner";
-import { hasPaidSubscription, paidPlansLive } from "@/lib/billing";
+import { hasPaidSubscription, paidPlansLaunchDate, paidPlansLive, planAccess } from "@/lib/billing";
 import {
   coachNotesDue,
   dailyPlanSummary,
@@ -78,12 +78,18 @@ export async function GET(request: Request) {
       email: true,
       planDocumentId: true,
       stripeSubscriptionStatus: true,
+      createdAt: true,
       planDocument: { select: { content: true } },
       settings: { select: { timeZone: true, dailyPlanEmailSentDay: true } },
     },
   });
 
+  // A Free plan that has ended gets no email until they upgrade.
+  const launch = paidPlansLaunchDate();
   const due = recipients
+    .filter((recipient) =>
+      planAccess({ subscriptionStatus: recipient.stripeSubscriptionStatus, createdAt: recipient.createdAt, now, launch }).kind !== "ended",
+    )
     .map((recipient) => ({ recipient, day: localDay(now, recipient.settings?.timeZone) }))
     .filter(({ recipient, day }) => recipient.email && recipient.settings?.dailyPlanEmailSentDay !== day);
 

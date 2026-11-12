@@ -37,3 +37,16 @@ export async function forbiddenResponse() {
     { status: 403 },
   );
 }
+
+/** The Free plan's three months are over: the plan is read-only until they upgrade. */
+export function freePlanEndedResponse() {
+  return NextResponse.json(
+    {
+      error: {
+        code: "FREE_PLAN_ENDED",
+        message: "Your free plan has ended. Upgrade to Pro to keep planning.",
+      },
+    },
+    { status: 402 },
+  );
+}

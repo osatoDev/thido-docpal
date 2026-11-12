@@ -8,7 +8,8 @@ import {
   lockDocumentRow,
 } from "@/lib/documentAuth";
 import { shouldPromotePlaceholder } from "@/lib/documentPersistence";
-import { unauthorizedResponse } from "@/lib/apiResponses";
+import { freePlanEndedResponse, unauthorizedResponse } from "@/lib/apiResponses";
+import { planAccessForUser } from "@/lib/billing";
 import { reportServerError } from "@/lib/rollbar/server";
 import { recordDocumentRevision } from "@/lib/documentRevisions";
 import { DocumentRevisionSource } from "@prisma/client";
@@ -64,6 +65,9 @@ export async function PATCH(request: Request, { params }: Params) {
       documentId: id,
     });
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if ((await planAccessForUser(session.user.id))?.kind === "ended") {
+    return freePlanEndedResponse();
   }
 
   const body = await request.json().catch(() => ({}));

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import type { JSONContent } from "@tiptap/react";
 
 import { TiptapEditor } from "@/components/editor/TiptapEditor";
+import { planAccessForUser } from "@/lib/billing";
 import { auth } from "@/lib/auth";
 import { recordDocumentAccess } from "@/lib/documentAccess";
 import { documentAccessWhere } from "@/lib/documentAuth";
@@ -66,13 +67,14 @@ export async function EditDocumentPageContent({
     );
   }
 
-  const [document, settings, user] = await Promise.all([
+  const [document, settings, user, access] = await Promise.all([
     getAccessibleEditDocument(id, session.user.id),
     getEditorSettings(session.user.id),
     prisma.user.findUnique({
       where: { id: session.user.id },
       select: { planDocumentId: true },
     }),
+    planAccessForUser(session.user.id),
   ]);
 
   if (!document) {
@@ -104,6 +106,7 @@ export async function EditDocumentPageContent({
       initialRevision={document.revision}
       currentUser={session.user}
       checklistMoveControls={settings?.checklistMoveControls ?? true}
+      freePlanEndedAt={access?.kind === "ended" ? access.endedAt.toISOString() : null}
     />
   );
 }

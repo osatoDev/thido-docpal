@@ -5,7 +5,7 @@ import { Brand } from "@/components/Brand";
 import { UserMenu } from "@/components/account/UserMenu";
 import { BillingPanel } from "@/components/settings/BillingPanel";
 import { auth } from "@/lib/auth";
-import { getBillingOffer } from "@/lib/billing";
+import { getBillingOffer, planAccess } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 
 export default async function BillingPage({
@@ -26,6 +26,7 @@ export default async function BillingPage({
         stripeSubscriptionStatus: true,
         stripeCurrentPeriodEnd: true,
         stripeCancelAtPeriodEnd: true,
+        createdAt: true,
       },
     }),
     getBillingOffer(),
@@ -70,6 +71,7 @@ export default async function BillingPage({
         cancelAtPeriodEnd={user.stripeCancelAtPeriodEnd}
         offer={billingOffer}
         notice={billingNotice}
+        access={planAccess({ subscriptionStatus: user.stripeSubscriptionStatus, createdAt: user.createdAt })}
         layout="standalone"
       />
     </main>

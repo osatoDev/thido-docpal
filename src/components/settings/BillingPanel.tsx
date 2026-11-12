@@ -2,7 +2,7 @@ import {
   openBillingPortal,
   startSubscriptionCheckout,
 } from "@/app/billing-actions";
-import type { BillingOffer } from "@/lib/billing";
+import type { BillingOffer, PlanAccess } from "@/lib/billing";
 import { hasPaidSubscription, wasRecentlyDowngraded } from "@/lib/billing";
 
 const BILLING_MESSAGES: Record<string, string> = {
@@ -20,6 +20,7 @@ export function BillingPanel({
   cancelAtPeriodEnd,
   offer,
   notice,
+  access,
   layout = "settings",
 }: {
   subscriptionStatus: string | null;
@@ -27,6 +28,7 @@ export function BillingPanel({
   cancelAtPeriodEnd: boolean;
   offer: BillingOffer | null;
   notice?: string;
+  access: PlanAccess;
   /**
    * "settings" stacks it under the other Settings sections (top border, own
    * heading). "standalone" drops both because the page already provides an
@@ -37,6 +39,13 @@ export function BillingPanel({
   const standalone = layout === "standalone";
   const paid = hasPaidSubscription(subscriptionStatus);
   const noticeMessage = notice ? BILLING_MESSAGES[notice] : null;
+  const formatDate = (date: Date) => new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
+  const freeEndLabel =
+    access.kind === "ended"
+      ? `Your free plan ended on ${formatDate(access.endedAt)}. Your plan is read-only until you upgrade.`
+      : access.kind === "free" && access.endsAt
+        ? `Free until ${formatDate(access.endsAt)}. After that your plan is read-only until you upgrade.`
+        : null;
   const periodEndLabel = currentPeriodEnd
     ? new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(
         currentPeriodEnd,
@@ -96,6 +105,12 @@ export function BillingPanel({
               Free plan.
             </p>
           )}
+
+          {freeEndLabel ? (
+            <p className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--foreground)]">
+              {freeEndLabel}
+            </p>
+          ) : null}
 
           <p className="text-xs leading-5 text-[var(--muted)]">
             {paid

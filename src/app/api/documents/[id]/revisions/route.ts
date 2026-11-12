@@ -2,7 +2,8 @@ import { DocumentRevisionSource, Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
-import { unauthorizedResponse } from "@/lib/apiResponses";
+import { freePlanEndedResponse, unauthorizedResponse } from "@/lib/apiResponses";
+import { planAccessForUser } from "@/lib/billing";
 import {
   documentAccessWhere,
   getDocumentForUser,
@@ -68,6 +69,10 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   const session = await auth();
   if (!session?.user?.id) return await unauthorizedResponse();
+
+  if ((await planAccessForUser(session.user.id))?.kind === "ended") {
+    return freePlanEndedResponse();
+  }
 
   const { id } = await params;
   const editableDocument = await getDocumentForUser(id, session.user.id);
