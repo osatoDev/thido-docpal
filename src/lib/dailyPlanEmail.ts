@@ -87,9 +87,8 @@ function sectionLines(blocks: JsonNode[]) {
   return lines;
 }
 
-/** What the plan holds for `today`, and the tasks ticked off the day before. */
-export function dailyPlanSummary(content: unknown, today: string): DailyPlanSummary {
-  const yesterday = previousDay(today);
+/** Each dated day's blocks; a day that appears twice keeps both parts. */
+function daySections(content: unknown) {
   const sections = new Map<string, JsonNode[]>();
   let current: JsonNode[] | null = null;
   const blocks = (content as JsonNode | null)?.content ?? [];
@@ -98,7 +97,6 @@ export function dailyPlanSummary(content: unknown, today: string): DailyPlanSumm
       const date = block.attrs?.date;
       current = null;
       if (!validDay(date)) continue;
-      // The same day can appear twice; both parts count.
       current = sections.get(date) ?? [];
       sections.set(date, current);
       const note = clean(plainText(block));
@@ -110,13 +108,61 @@ export function dailyPlanSummary(content: unknown, today: string): DailyPlanSumm
     if (block.type === "footnote" || block.type === "documentPreferences" || block.type === "planProjects") continue;
     current?.push(block);
   }
+  return sections;
+}
+
+/** What the plan holds for `today`, and the tasks ticked off the day before. */
+export function dailyPlanSummary(content: unknown, today: string): DailyPlanSummary {
+  const sections = daySections(content);
   return {
     today: sectionLines(sections.get(today) ?? []),
     // A ticked subtask stands on its own here, even if its parent is still open.
-    doneYesterday: sectionLines(sections.get(yesterday) ?? [])
+    doneYesterday: sectionLines(sections.get(previousDay(today)) ?? [])
       .filter(line => line.checked === true)
       .map(line => ({ ...line, depth: 0 })),
   };
+}
+
+/**
+ * Whether Sunday's email on `day` carries the weekly review. A Pro feature,
+ * open to everyone while paid plans are not on sale.
+ */
+export function weeklyReviewDue({
+  day,
+  paid,
+  paidPlansLive,
+}: {
+  day: string;
+  paid: boolean;
+  paidPlansLive: boolean;
+}) {
+  return new Date(`${day}T12:00:00Z`).getUTCDay() === 0 && (paid || !paidPlansLive);
+}
+
+export type WeekTask = { text: string; day: string };
+
+export type WeekSummary = {
+  /** First and last day of the seven days before `today`. */
+  from: string;
+  to: string;
+  done: WeekTask[];
+  open: WeekTask[];
+};
+
+/** The tasks done and left open on the seven days before `today`, oldest first. */
+export function weekSummary(content: unknown, today: string): WeekSummary {
+  const sections = daySections(content);
+  const days: string[] = [];
+  for (let day = previousDay(today); days.length < 7; day = previousDay(day)) days.unshift(day);
+  const done: WeekTask[] = [];
+  const open: WeekTask[] = [];
+  for (const day of days) {
+    for (const line of sectionLines(sections.get(day) ?? [])) {
+      if (line.checked === true) done.push({ text: line.text, day });
+      else if (line.checked === false) open.push({ text: line.text, day });
+    }
+  }
+  return { from: days[0], to: days[6], done, open };
 }
 
 function dailyLineMark(line: DailyPlanLine) {

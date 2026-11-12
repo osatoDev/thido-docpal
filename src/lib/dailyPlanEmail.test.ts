@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { coachNotesDue, dailyPlanSummary, localDay, planContextText, previousDay } from "@/lib/dailyPlanEmail";
+import {
+  coachNotesDue,
+  dailyPlanSummary,
+  localDay,
+  planContextText,
+  previousDay,
+  weeklyReviewDue,
+  weekSummary,
+} from "@/lib/dailyPlanEmail";
 
 const text = (value: string) => ({ type: "text", text: value });
 const paragraph = (value: string) => ({ type: "paragraph", content: [text(value)] });
@@ -42,6 +50,44 @@ describe("coach notes by plan", () => {
 
   it("sends Pro notes every day", () => {
     expect(coachNotesDue({ day: tuesday, paid: true, paidPlansLive: true })).toBe(true);
+  });
+});
+
+describe("weekly review", () => {
+  const sunday = "2026-11-15";
+
+  it("comes on Sundays, for Pro or for everyone while paid plans are not on sale", () => {
+    expect(weeklyReviewDue({ day: sunday, paid: true, paidPlansLive: true })).toBe(true);
+    expect(weeklyReviewDue({ day: sunday, paid: false, paidPlansLive: false })).toBe(true);
+    expect(weeklyReviewDue({ day: sunday, paid: false, paidPlansLive: true })).toBe(false);
+    expect(weeklyReviewDue({ day: "2026-11-16", paid: true, paidPlansLive: true })).toBe(false);
+  });
+
+  it("lists done and open tasks from the seven days before today only", () => {
+    const content = {
+      type: "doc",
+      content: [
+        day("2026-11-07"), tasks(task("Too early", true)),
+        day("2026-11-08"), tasks(task("Gym", true), task("Order boxes", false, task("Measure hall", true))),
+        day("2026-11-12"), tasks(task("Call the landlord")),
+        { type: "projectHeader", content: [text("Home move")] }, tasks(task("Book movers")),
+        day("2026-11-14"), tasks(task("Groceries", true)),
+        day("2026-11-15"), tasks(task("Today's task", true)),
+      ],
+    };
+    expect(weekSummary(content, sunday)).toEqual({
+      from: "2026-11-08",
+      to: "2026-11-14",
+      done: [
+        { text: "Gym", day: "2026-11-08" },
+        { text: "Measure hall", day: "2026-11-08" },
+        { text: "Groceries", day: "2026-11-14" },
+      ],
+      open: [
+        { text: "Order boxes", day: "2026-11-08" },
+        { text: "Call the landlord", day: "2026-11-12" },
+      ],
+    });
   });
 });
 

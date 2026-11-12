@@ -1,8 +1,20 @@
 import { NextResponse } from "next/server";
 
-import { generateDailyEmailInsights, type DailyEmailInsights } from "@/lib/ai/planner";
+import {
+  generateDailyEmailInsights,
+  generateWeeklyReview,
+  type DailyEmailInsights,
+  type WeeklyReviewNotes,
+} from "@/lib/ai/planner";
 import { hasPaidSubscription, paidPlansLive } from "@/lib/billing";
-import { coachNotesDue, dailyPlanSummary, localDay, planContextText } from "@/lib/dailyPlanEmail";
+import {
+  coachNotesDue,
+  dailyPlanSummary,
+  localDay,
+  planContextText,
+  weeklyReviewDue,
+  weekSummary,
+} from "@/lib/dailyPlanEmail";
 import { sendDailyPlanEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { reportServerError } from "@/lib/rollbar/server";
@@ -74,34 +86,45 @@ export async function GET(request: Request) {
     .filter(({ recipient, day }) => recipient.email && recipient.settings?.dailyPlanEmailSentDay !== day);
 
   // The AI notes are a bonus: a failure or a slow run sends the email without them.
-  const insights = new Map<string, DailyEmailInsights>();
-  const insightDeadline = Date.now() + INSIGHT_BUDGET_MS;
+  // On Sunday, people with the weekly review get it in place of the daily notes.
   const plansOnSale = paidPlansLive();
-  const withNotes = due.filter(({ recipient, day }) =>
-    coachNotesDue({ day, paid: hasPaidSubscription(recipient.stripeSubscriptionStatus), paidPlansLive: plansOnSale }),
-  );
-  await forEachLimited(withNotes, INSIGHT_CONCURRENCY, async ({ recipient, day }) => {
+  const planned = due.map(({ recipient, day }) => {
+    const paid = hasPaidSubscription(recipient.stripeSubscriptionStatus);
+    const review = weeklyReviewDue({ day, paid, paidPlansLive: plansOnSale });
+    const notes = review || coachNotesDue({ day, paid, paidPlansLive: plansOnSale });
+    return { recipient, day, review, notes };
+  });
+  const insights = new Map<string, DailyEmailInsights>();
+  const reviews = new Map<string, WeeklyReviewNotes>();
+  const insightDeadline = Date.now() + INSIGHT_BUDGET_MS;
+  await forEachLimited(planned.filter(({ notes }) => notes), INSIGHT_CONCURRENCY, async ({ recipient, day, review }) => {
     if (Date.now() > insightDeadline || !recipient.planDocumentId) return;
+    const input = {
+      userId: recipient.id,
+      documentId: recipient.planDocumentId,
+      today: day,
+      plan: planContextText(recipient.planDocument?.content ?? null, day),
+    };
     try {
-      const notes = await generateDailyEmailInsights({
-        userId: recipient.id,
-        documentId: recipient.planDocumentId,
-        today: day,
-        plan: planContextText(recipient.planDocument?.content ?? null, day),
-      });
-      if (notes) insights.set(recipient.id, notes);
+      if (review) {
+        const notes = await generateWeeklyReview(input);
+        if (notes) reviews.set(recipient.id, notes);
+      } else {
+        const notes = await generateDailyEmailInsights(input);
+        if (notes) insights.set(recipient.id, notes);
+      }
     } catch (error) {
       console.error("Unable to write daily email notes", error);
       await reportServerError(error, {
         source: "cron",
-        operation: "daily-plan-email-insights",
+        operation: review ? "weekly-review" : "daily-plan-email-insights",
         userId: recipient.id,
       });
     }
   });
 
   let sent = 0;
-  for (const { recipient, day } of due) {
+  for (const { recipient, day, review } of planned) {
     if (!recipient.email) continue;
     try {
       if (sent > 0) await new Promise((resolve) => setTimeout(resolve, SEND_GAP_MS));
@@ -111,6 +134,12 @@ export async function GET(request: Request) {
         day,
         summary: dailyPlanSummary(recipient.planDocument?.content ?? null, day),
         insights: insights.get(recipient.id) ?? null,
+        week: review
+          ? {
+              summary: weekSummary(recipient.planDocument?.content ?? null, day),
+              notes: reviews.get(recipient.id) ?? null,
+            }
+          : null,
       });
       await prisma.userSettings.upsert({
         where: { userId: recipient.id },
@@ -128,5 +157,10 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ recipients: recipients.length, sent, withNotes: insights.size });
+  return NextResponse.json({
+    recipients: recipients.length,
+    sent,
+    withNotes: insights.size,
+    withWeeklyReview: reviews.size,
+  });
 }

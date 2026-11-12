@@ -12,6 +12,7 @@ export const AI_FEATURE_LABELS = {
   PLAN_FEEDBACK: "Plan feedback",
   PLAN_REQUEST: "Research requests",
   DAILY_EMAIL_INSIGHTS: "Morning email notes",
+  WEEKLY_REVIEW: "Weekly review",
 } as const;
 
 export type AiFeatureKey = keyof typeof AI_FEATURE_LABELS;

@@ -3,7 +3,7 @@ import "server-only";
 import { Resend } from "resend";
 
 import { adminDetailHref } from "@/lib/adminDetails";
-import type { DailyPlanLine, DailyPlanSummary } from "@/lib/dailyPlanEmail";
+import type { DailyPlanLine, DailyPlanSummary, WeekSummary, WeekTask } from "@/lib/dailyPlanEmail";
 import { formatDay } from "@/lib/documentDays";
 import { founderFeedbackRecipients } from "@/lib/feedback";
 
@@ -463,6 +463,34 @@ function pointsHtml(points: string[]) {
   return `<ul style="margin:0 0 20px;padding-left:20px">${items}</ul>`;
 }
 
+/** Most tasks a weekly list shows before "and N more". */
+const WEEK_LIST_LIMIT = 15;
+
+function shortWeekday(day: string) {
+  return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+}
+
+function weekTasksHtml(tasks: WeekTask[], done: boolean) {
+  const shown = tasks.slice(0, WEEK_LIST_LIMIT);
+  const more = tasks.length - shown.length;
+  const mark = done ? "&#10003;" : "&#9744;";
+  const style = done ? "color:#66737d;text-decoration:line-through" : "color:#18232b";
+  const items = shown
+    .map((task) => `<li style="margin:0 0 6px;list-style:none;${style}"><span style="display:inline-block;width:20px;color:#245e80;text-decoration:none">${mark}</span>${escapeHtml(task.text)} <span style="color:#66737d;text-decoration:none">&middot; ${shortWeekday(task.day)}</span></li>`)
+    .join("");
+  const moreItem = more > 0 ? `<li style="margin:0 0 6px;list-style:none;color:#66737d">and ${more} more</li>` : "";
+  return `<ul style="margin:0 0 20px;padding:0">${items}${moreItem}</ul>`;
+}
+
+function weekTasksText(tasks: WeekTask[], done: boolean) {
+  const shown = tasks.slice(0, WEEK_LIST_LIMIT);
+  const more = tasks.length - shown.length;
+  return (
+    shown.map((task) => `${done ? "[x]" : "[ ]"} ${task.text} (${shortWeekday(task.day)})`).join("\n") +
+    (more > 0 ? `\nand ${more} more` : "")
+  );
+}
+
 /**
  * Morning email: today's plan, what was ticked off yesterday and, when the AI
  * call worked, Thido's notes on both and suggestions for what's next.
@@ -473,12 +501,15 @@ export async function sendDailyPlanEmail({
   day,
   summary,
   insights,
+  week,
 }: {
   email: string;
   userId: string;
   day: string;
   summary: DailyPlanSummary;
   insights?: { feedback: string[]; suggestions: string[] } | null;
+  /** Sunday's weekly review: the past seven days, with notes when the AI call worked. */
+  week?: { summary: WeekSummary; notes: { review: string[]; nextWeek: string[] } | null } | null;
 }) {
   const url = appUrl("/plan");
   const settingsUrl = appUrl("/settings");
@@ -499,19 +530,42 @@ export async function sendDailyPlanEmail({
   const insightsText =
     (feedback.length ? `\n\nThido's take:\n${feedback.map((point) => `- ${point}`).join("\n")}` : "") +
     (suggestions.length ? `\n\nIdeas for the days ahead:\n${suggestions.map((point) => `- ${point}`).join("\n")}` : "");
+  const weekRange = week ? `${formatDay(week.summary.from)} to ${formatDay(week.summary.to)}` : "";
+  const review = week?.notes?.review ?? [];
+  const nextWeek = week?.notes?.nextWeek ?? [];
+  const finished = week
+    ? `You finished ${week.summary.done.length} task${week.summary.done.length === 1 ? "" : "s"}` +
+      (week.summary.open.length ? ` and left ${week.summary.open.length} open.` : ".")
+    : "";
+  const weekHtml = week
+    ? `<h2 style="margin:8px 0 4px;color:#18232b;font-size:17px;font-weight:600">Your week</h2>` +
+      `<p style="margin:0 0 16px;color:#66737d">${escapeHtml(weekRange)}. ${escapeHtml(finished)}</p>` +
+      (week.summary.done.length ? `${heading("Done")}${weekTasksHtml(week.summary.done, true)}` : "") +
+      (week.summary.open.length ? `${heading("Still open")}${weekTasksHtml(week.summary.open, false)}` : "") +
+      (review.length ? `${heading("Thido&rsquo;s review")}${pointsHtml(review)}` : "") +
+      (nextWeek.length ? `${heading("Ideas for next week")}${pointsHtml(nextWeek)}` : "")
+    : "";
+  const weekText = week
+    ? `\n\nYour week, ${weekRange}. ${finished}` +
+      (week.summary.done.length ? `\n\nDone:\n${weekTasksText(week.summary.done, true)}` : "") +
+      (week.summary.open.length ? `\n\nStill open:\n${weekTasksText(week.summary.open, false)}` : "") +
+      (review.length ? `\n\nThido's review:\n${review.map((point) => `- ${point}`).join("\n")}` : "") +
+      (nextWeek.length ? `\n\nIdeas for next week:\n${nextWeek.map((point) => `- ${point}`).join("\n")}` : "")
+    : "";
   await sendEmail({
     to: email,
-    subject: `Your plan for ${formatDay(day)}`,
+    subject: week ? `Your plan for ${formatDay(day)}, and your week` : `Your plan for ${formatDay(day)}`,
     text:
       `Today, ${formatDay(day)}:\n` +
       (summary.today.length ? summary.today.map(dailyLineText).join("\n") : "Nothing planned yet.") +
       `\n\nChecked off yesterday:\n` +
       (summary.doneYesterday.length ? summary.doneYesterday.map(dailyLineText).join("\n") : "Nothing checked off.") +
       insightsText +
+      weekText +
       `\n\nOpen your plan: ${url}\n\nThido sends this every morning. If you'd rather not get it, you can turn it off in Settings: ${settingsUrl}`,
     html: emailShell(
       formatDay(day),
-      `${heading("Today")}${todayHtml}${heading("Checked off yesterday")}${doneHtml}${insightsHtml}`,
+      `${heading("Today")}${todayHtml}${heading("Checked off yesterday")}${doneHtml}${insightsHtml}${weekHtml}`,
       "Open your plan",
       url,
       {

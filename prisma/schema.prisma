@@ -292,6 +292,7 @@ enum AiFeature {
   PLAN_FEEDBACK
   PLAN_REQUEST
   DAILY_EMAIL_INSIGHTS
+  WEEKLY_REVIEW
 }
 
 enum PlanFeedbackTrigger {
