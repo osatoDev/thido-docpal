@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dailyPlanSummary, localDay, planContextText, previousDay } from "@/lib/dailyPlanEmail";
+import { coachNotesDue, dailyPlanSummary, localDay, planContextText, previousDay } from "@/lib/dailyPlanEmail";
 
 const text = (value: string) => ({ type: "text", text: value });
 const paragraph = (value: string) => ({ type: "paragraph", content: [text(value)] });
@@ -24,6 +24,24 @@ describe("daily plan email days", () => {
   it("steps back a day across months and years", () => {
     expect(previousDay("2026-12-01")).toBe("2026-11-30");
     expect(previousDay("2027-01-01")).toBe("2026-12-31");
+  });
+});
+
+describe("coach notes by plan", () => {
+  const monday = "2026-11-16";
+  const tuesday = "2026-11-17";
+
+  it("sends notes every day to everyone while paid plans are not on sale", () => {
+    expect(coachNotesDue({ day: tuesday, paid: false, paidPlansLive: false })).toBe(true);
+  });
+
+  it("sends Free notes on Mondays only once paid plans are on sale", () => {
+    expect(coachNotesDue({ day: monday, paid: false, paidPlansLive: true })).toBe(true);
+    expect(coachNotesDue({ day: tuesday, paid: false, paidPlansLive: true })).toBe(false);
+  });
+
+  it("sends Pro notes every day", () => {
+    expect(coachNotesDue({ day: tuesday, paid: true, paidPlansLive: true })).toBe(true);
   });
 });
 

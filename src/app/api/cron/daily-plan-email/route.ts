@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { generateDailyEmailInsights, type DailyEmailInsights } from "@/lib/ai/planner";
-import { dailyPlanSummary, localDay, planContextText } from "@/lib/dailyPlanEmail";
+import { hasPaidSubscription, paidPlansLive } from "@/lib/billing";
+import { coachNotesDue, dailyPlanSummary, localDay, planContextText } from "@/lib/dailyPlanEmail";
 import { sendDailyPlanEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { reportServerError } from "@/lib/rollbar/server";
@@ -62,6 +63,7 @@ export async function GET(request: Request) {
       id: true,
       email: true,
       planDocumentId: true,
+      stripeSubscriptionStatus: true,
       planDocument: { select: { content: true } },
       settings: { select: { timeZone: true, dailyPlanEmailSentDay: true } },
     },
@@ -74,7 +76,11 @@ export async function GET(request: Request) {
   // The AI notes are a bonus: a failure or a slow run sends the email without them.
   const insights = new Map<string, DailyEmailInsights>();
   const insightDeadline = Date.now() + INSIGHT_BUDGET_MS;
-  await forEachLimited(due, INSIGHT_CONCURRENCY, async ({ recipient, day }) => {
+  const plansOnSale = paidPlansLive();
+  const withNotes = due.filter(({ recipient, day }) =>
+    coachNotesDue({ day, paid: hasPaidSubscription(recipient.stripeSubscriptionStatus), paidPlansLive: plansOnSale }),
+  );
+  await forEachLimited(withNotes, INSIGHT_CONCURRENCY, async ({ recipient, day }) => {
     if (Date.now() > insightDeadline || !recipient.planDocumentId) return;
     try {
       const notes = await generateDailyEmailInsights({

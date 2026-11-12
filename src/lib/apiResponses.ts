@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 
-import type { AiAllowanceExceededError } from "@/lib/entitlements";
 import { reportServerError } from "@/lib/rollbar/server";
 
 export async function unauthorizedResponse() {
@@ -36,29 +35,5 @@ export async function forbiddenResponse() {
       },
     },
     { status: 403 },
-  );
-}
-
-export async function aiAllowanceExceededResponse(
-  error: AiAllowanceExceededError,
-) {
-  await reportServerError(error, {
-    source: "api-response",
-    operation: "ai-allowance-exceeded-response",
-    status: 402,
-  });
-
-  return NextResponse.json(
-    {
-      error: {
-        code: "AI_ALLOWANCE_EXCEEDED",
-        message: error.message,
-        plan: error.plan,
-        limit: error.limit,
-        used: error.used,
-        resetsAt: error.resetsAt.toISOString(),
-      },
-    },
-    { status: 402 },
   );
 }

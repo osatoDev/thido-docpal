@@ -20,6 +20,11 @@ export function hasPaidSubscription(status: string | null) {
   return !!status && PAID_SUBSCRIPTION_STATUSES.has(status);
 }
 
+/** Paid plans are on sale once the Pro price is configured. */
+export function paidPlansLive() {
+  return !!process.env.STRIPE_PRO_PRICE_ID?.trim();
+}
+
 export function stripeObjectId(
   value: string | { id: string } | null,
 ) {

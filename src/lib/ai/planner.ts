@@ -40,8 +40,8 @@ export function normalizeDailyEmailInsights(output: { feedback: string[]; sugges
 
 /**
  * Feedback on today and yesterday, and suggestions for what's next, written
- * from the user's whole plan for the morning email. Not charged to the user's
- * AI credits: they didn't ask for it, and they can turn the email off.
+ * from the user's whole plan for the morning email. Which mornings get them
+ * depends on the plan (`coachNotesDue`).
  */
 export async function generateDailyEmailInsights({
   userId,

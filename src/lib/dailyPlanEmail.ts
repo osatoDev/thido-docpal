@@ -37,6 +37,24 @@ export function previousDay(day: string) {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * Whether the morning email on `day` carries the coach's notes. Pro gets them
+ * every day. Free gets them on Mondays, but only once paid plans are on sale:
+ * until then everyone is on the free beta and keeps the daily notes.
+ */
+export function coachNotesDue({
+  day,
+  paid,
+  paidPlansLive,
+}: {
+  day: string;
+  paid: boolean;
+  paidPlansLive: boolean;
+}) {
+  if (paid || !paidPlansLive) return true;
+  return new Date(`${day}T12:00:00Z`).getUTCDay() === 1;
+}
+
 function plainText(node: JsonNode): string {
   if (node.type === "text") return node.text ?? "";
   if (node.type === "hardBreak") return " ";

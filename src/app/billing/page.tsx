@@ -6,7 +6,6 @@ import { UserMenu } from "@/components/account/UserMenu";
 import { BillingPanel } from "@/components/settings/BillingPanel";
 import { auth } from "@/lib/auth";
 import { getBillingOffer } from "@/lib/billing";
-import { getAiAllowanceStatus } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 
 export default async function BillingPage({
@@ -19,7 +18,7 @@ export default async function BillingPage({
     redirect("/login?notice=sign-in-required&callbackUrl=/billing");
   }
 
-  const [user, billingOffer, aiAllowance, query] = await Promise.all([
+  const [user, billingOffer, query] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.user.id },
       select: {
@@ -30,7 +29,6 @@ export default async function BillingPage({
       },
     }),
     getBillingOffer(),
-    getAiAllowanceStatus(session.user.id),
     searchParams,
   ]);
   if (!user?.betaSeat) {
@@ -72,7 +70,6 @@ export default async function BillingPage({
         cancelAtPeriodEnd={user.stripeCancelAtPeriodEnd}
         offer={billingOffer}
         notice={billingNotice}
-        aiAllowance={aiAllowance}
         layout="standalone"
       />
     </main>

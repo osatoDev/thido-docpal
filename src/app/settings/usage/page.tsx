@@ -1,9 +1,9 @@
 import { permanentRedirect } from "next/navigation";
 
 /**
- * AI usage history moved under the dedicated billing area. Keep this path as a
- * permanent redirect for existing bookmarks and links in older emails.
+ * The AI usage history is gone with the credit system. Keep this path, and
+ * the newer /billing/usage, pointing at billing for old bookmarks and emails.
  */
 export default function LegacyUsageHistoryPage() {
-  permanentRedirect("/billing/usage");
+  permanentRedirect("/billing");
 }

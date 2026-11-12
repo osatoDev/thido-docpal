@@ -382,11 +382,12 @@ export async function sendSubscriptionEndedEmail({
     subject: "Your Thido Pro plan has ended",
     text:
       `Your Thido Pro subscription has ended and your account is now on the ` +
-      `Free plan (30 AI credits a month instead of 300).\n\nYou can resubscribe ` +
+      `Free plan. Your morning email keeps coming every day, with coach notes ` +
+      `on Mondays.\n\nYou can resubscribe ` +
       `anytime: ${url}`,
     html: emailShell(
       "Your Pro plan has ended",
-      "Your Thido Pro subscription has ended and your account is now on the Free plan (30 AI credits a month instead of 300). You can resubscribe anytime.",
+      "Your Thido Pro subscription has ended and your account is now on the Free plan. Your morning email keeps coming every day, with coach notes on Mondays. You can resubscribe anytime.",
       "View plans",
       url,
     ),

@@ -1,14 +1,9 @@
-import Link from "next/link";
-import type { AiFeature } from "@prisma/client";
-
 import {
   openBillingPortal,
   startSubscriptionCheckout,
 } from "@/app/billing-actions";
-import { aiCreditActionLabel } from "@/lib/aiCreditLabels";
 import type { BillingOffer } from "@/lib/billing";
 import { hasPaidSubscription, wasRecentlyDowngraded } from "@/lib/billing";
-import { MONTHLY_AI_ALLOWANCE } from "@/lib/entitlements";
 
 const BILLING_MESSAGES: Record<string, string> = {
   success: "Your checkout completed. Stripe is confirming your subscription.",
@@ -25,7 +20,6 @@ export function BillingPanel({
   cancelAtPeriodEnd,
   offer,
   notice,
-  aiAllowance,
   layout = "settings",
 }: {
   subscriptionStatus: string | null;
@@ -33,14 +27,6 @@ export function BillingPanel({
   cancelAtPeriodEnd: boolean;
   offer: BillingOffer | null;
   notice?: string;
-  aiAllowance: {
-    plan: "free" | "pro";
-    limit: number;
-    used: number;
-    remaining: number;
-    resetsAt: Date;
-    breakdown: { action: AiFeature; credits: number; count: number }[];
-  };
   /**
    * "settings" stacks it under the other Settings sections (top border, own
    * heading). "standalone" drops both because the page already provides an
@@ -51,26 +37,11 @@ export function BillingPanel({
   const standalone = layout === "standalone";
   const paid = hasPaidSubscription(subscriptionStatus);
   const noticeMessage = notice ? BILLING_MESSAGES[notice] : null;
-  const usagePercent = Math.min(
-    100,
-    Math.round((aiAllowance.used / Math.max(1, aiAllowance.limit)) * 100),
-  );
-  const resetLabel = new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-  }).format(aiAllowance.resetsAt);
   const periodEndLabel = currentPeriodEnd
     ? new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(
         currentPeriodEnd,
       )
     : null;
-  // While a paid sub is pending cancellation it keeps Pro access (and the
-  // Pro allowance) until `currentPeriodEnd`; only after that does the plan
-  // actually fall back to Free. Saying "resets" through that boundary would
-  // wrongly imply another Pro-sized allowance is coming.
-  const usageResetLabel =
-    paid && cancelAtPeriodEnd && periodEndLabel
-      ? `Pro access ends ${periodEndLabel}, then drops to the Free plan's ${MONTHLY_AI_ALLOWANCE.free}/month`
-      : `resets ${resetLabel}`;
   const recentlyDowngraded = wasRecentlyDowngraded({
     paid,
     subscriptionStatus,
@@ -126,73 +97,13 @@ export function BillingPanel({
             </p>
           )}
 
-          <div>
-            <div className="flex items-center justify-between text-xs">
-              <p className="font-semibold tracking-[0.12em] text-[var(--muted)] uppercase">
-                AI usage this month
-              </p>
-              <p className="text-[var(--muted)]">
-                {aiAllowance.used} / {aiAllowance.limit}{" "}
-                <span className="group relative inline-block">
-                  <span
-                    tabIndex={0}
-                    role="note"
-                    aria-label="What credits mean"
-                    className="cursor-help underline decoration-dotted underline-offset-2 outline-none focus-visible:decoration-solid"
-                  >
-                    credits
-                  </span>
-                  <span
-                    role="tooltip"
-                    className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-64 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3 text-left text-xs leading-5 font-normal text-[var(--foreground)] opacity-0 shadow-[var(--shadow)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
-                  >
-                    Credits are weighted AI actions, not tokens or currency.
-                    Planning follow-ups cost 1; generating a document or
-                    actioning a batch of comments costs 5. The premium Opus
-                    model doubles each cost. Resets monthly.
-                  </span>
-                </span>
-              </p>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
-              <div
-                className="h-full rounded-full bg-[var(--accent-strong)]"
-                style={{ width: `${usagePercent}%` }}
-              />
-            </div>
-            <p className="mt-1.5 text-xs text-[var(--muted)]">
-              {aiAllowance.remaining} credit
-              {aiAllowance.remaining === 1 ? "" : "s"} left · {usageResetLabel}
-              {aiAllowance.plan === "free" &&
-                ". Upgrade to Pro for a higher allowance."}
-            </p>
-
-            {aiAllowance.breakdown.length > 0 && (
-              <dl className="mt-3 space-y-1 border-t border-[var(--border)] pt-2 text-xs">
-                {aiAllowance.breakdown.map((row) => (
-                  <div
-                    key={row.action}
-                    className="flex items-center justify-between gap-3"
-                  >
-                    <dt className="text-[var(--muted)]">
-                      {aiCreditActionLabel(row.action)}
-                      {row.count > 1 ? ` ×${row.count}` : ""}
-                    </dt>
-                    <dd className="tabular-nums text-[var(--foreground)]">
-                      {row.credits}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-
-            <Link
-              href="/billing/usage"
-              className="mt-2 inline-block text-xs text-[var(--muted)] underline underline-offset-2 hover:text-[var(--foreground)]"
-            >
-              View usage history
-            </Link>
-          </div>
+          <p className="text-xs leading-5 text-[var(--muted)]">
+            {paid
+              ? "Coach notes in every morning email."
+              : offer
+                ? "Coach notes in Monday\u2019s email. Pro adds them to every morning."
+                : "Your plan and coach notes arrive by email every morning."}
+          </p>
 
           {paid ? (
             <div className="flex flex-col gap-2">
