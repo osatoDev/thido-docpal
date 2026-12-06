@@ -19,6 +19,7 @@ import { applyDocumentPreferencesToDom } from "./extensions/DocumentPreferences"
 import { DocumentOutline } from "./DocumentOutline";
 import { DocumentTabs } from "./DocumentTabs";
 import { MoveTaskDialog } from "./MoveTaskDialog";
+import { PlanCalendar, PlanViewSwitch, usePlanView } from "./PlanCalendar";
 import { RepeatTaskDialog } from "./RepeatTaskDialog";
 import { TableContextMenu } from "./TableContextMenu";
 import { TableConversionDialog } from "./TableConversionDialog";
@@ -129,6 +130,9 @@ export function TiptapEditor({
   // preference. It renders only after the editor mounts, so reading storage
   // here cannot cause a hydration mismatch.
   const [documentOutlineOpen, setDocumentOutlineOpen] = useState(readOutlineExpanded);
+  // The plan can also be seen as a week or a month; other documents are always a list.
+  const [planView, setPlanView] = usePlanView(isPlan);
+  const calendarView = isPlan && planView !== "list" ? planView : null;
   const toggleDocumentOutline = useCallback(() => {
     setDocumentOutlineOpen((open) => {
       try {
@@ -723,7 +727,9 @@ export function TiptapEditor({
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-none">
+        <div className="mx-auto flex w-full max-w-none flex-col gap-2 lg:flex-row lg:items-start">
+          {isPlan ? <PlanViewSwitch view={planView} onChange={setPlanView} /> : null}
+          <div className={calendarView ? "hidden" : "min-w-0 flex-1"}>
           <Toolbar
             editor={editor}
             documentId={documentId}
@@ -737,9 +743,10 @@ export function TiptapEditor({
             onImport={handleDocumentRestored}
             onConflict={handleDocumentConflict}
           />
+          </div>
         </div>
 
-        <DocumentTabs editor={editor} />
+        {calendarView ? null : <DocumentTabs editor={editor} />}
         </div>
 
         <h1 className="print-document-title editor-title hidden font-display text-4xl font-normal tracking-[-0.035em]">
@@ -778,7 +785,13 @@ export function TiptapEditor({
           </p>
         ) : null}
 
+        {editor && calendarView ? (
+          <PlanCalendar editor={editor} view={calendarView} canEdit={canEditNow} onViewChange={setPlanView} />
+        ) : null}
+
+        {/* Hidden, not unmounted, in the calendar views: the editor keeps saving and syncing. */}
         <div
+          hidden={calendarView !== null}
           className="print-document-panel app-panel relative mx-auto flex w-full max-w-none flex-1 flex-col overflow-clip rounded-sm"
           aria-busy={documentImportMessage?.kind === "loading"}
           onDragEnter={(event) => {
