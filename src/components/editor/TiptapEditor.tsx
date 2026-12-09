@@ -21,6 +21,7 @@ import { DocumentTabs } from "./DocumentTabs";
 import { MoveTaskDialog } from "./MoveTaskDialog";
 import { PlanCalendar, PlanViewSwitch, usePlanView } from "./PlanCalendar";
 import { RepeatTaskDialog } from "./RepeatTaskDialog";
+import { SelectionTotal } from "./SelectionTotal";
 import { TableContextMenu } from "./TableContextMenu";
 import { TableConversionDialog } from "./TableConversionDialog";
 import { useEditorHashNavigation } from "./useEditorHashNavigation";
@@ -848,6 +849,7 @@ export function TiptapEditor({
         </div>
       </div>
 
+      {editor && !calendarView ? <SelectionTotal editor={editor} /> : null}
       {editor && canEditNow ? <MoveTaskDialog editor={editor} /> : null}
       {editor && canEditNow && isPlan ? <RepeatTaskDialog editor={editor} /> : null}
 
