@@ -728,9 +728,8 @@ export function TiptapEditor({
           </div>
         </header>
 
-        <div className="mx-auto flex w-full max-w-none flex-col gap-2 lg:flex-row lg:items-start">
-          {isPlan ? <PlanViewSwitch view={planView} onChange={setPlanView} /> : null}
-          <div className={calendarView ? "hidden" : "min-w-0 flex-1"}>
+        <div className="mx-auto flex w-full max-w-none flex-col gap-2">
+          <div className={calendarView ? "hidden" : "min-w-0"}>
           <Toolbar
             editor={editor}
             documentId={documentId}
@@ -745,6 +744,7 @@ export function TiptapEditor({
             onConflict={handleDocumentConflict}
           />
           </div>
+          {isPlan ? <div className="flex"><PlanViewSwitch view={planView} onChange={setPlanView} /></div> : null}
         </div>
 
         {calendarView ? null : <DocumentTabs editor={editor} />}
