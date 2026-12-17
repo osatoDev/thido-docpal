@@ -49,6 +49,7 @@ describe("reply lines as tasks", () => {
     ["Lunch with Sam on Fri at noon", { date: "2026-11-20", time: "12:00", task: "Lunch with Sam" }],
     ["Pay rent next Monday", { date: "2026-11-23", time: null, task: "Pay rent" }],
     ["Flight Dec 3 7am", { date: "2026-12-03", time: "07:00", task: "Flight" }],
+    ["Dentist January 4", { date: "2027-01-04", time: null, task: "Dentist" }],
     ["Groceries tonight 18:00", { date: TODAY, time: "18:00", task: "Groceries" }],
   ])("%s", (line, expected) => {
     expect(parseReplyLine(line, TODAY)).toEqual(expected);

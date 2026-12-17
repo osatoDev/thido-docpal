@@ -10,13 +10,15 @@ export function todayDay() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
-export function formatDay(date: string) {
+/** "Oct 12 Mon", with the year appended when it differs from `reference`'s: "Jan 4 Mon, 2027". */
+export function formatDay(date: string, reference = todayDay()) {
   if (!validDay(date)) return "Choose a date";
   const parts = new Intl.DateTimeFormat("en-US", {
     weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
   }).formatToParts(new Date(`${date}T12:00:00Z`));
   const part = (type: string) => parts.find(value => value.type === type)?.value;
-  return `${part("month")} ${part("day")} ${part("weekday")}`;
+  const year = date.slice(0, 4) === reference.slice(0, 4) ? "" : `, ${Number(date.slice(0, 4))}`;
+  return `${part("month")} ${part("day")} ${part("weekday")}${year}`;
 }
 export function readDays(doc: Node) {
   const days: { date: string; position: number; text: string; year: string; month: string; week: number }[] = [];
@@ -41,6 +43,8 @@ export function daysForExport(node: JSONContent): JSONContent {
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const WEEKDAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** How far in the past a yearless date may fall before it is read as next year's. */
+const YEARLESS_GRACE_DAYS = 60;
 
 /** Guess only recognizable, unambiguous dates; never rely on Date.parse's locale heuristics. */
 export function guessDay(text: string, reference = todayDay()): string | null {
@@ -53,6 +57,17 @@ export function guessDay(text: string, reference = todayDay()): string | null {
     if (validDay(date)) candidates.add(date);
     else uncertain = true;
   };
+  // A date typed without a year means its next occurrence, unless it passed only recently:
+  // "January 4" in December is next January, "Dec 15" on Dec 17 is two days ago.
+  const yearFor = (typed: string | undefined, month: number, day: number) => {
+    if (typed) return Number(typed);
+    const year = Number(reference.slice(0, 4));
+    const grace = new Date(`${reference}T12:00:00Z`);
+    grace.setUTCDate(grace.getUTCDate() - YEARLESS_GRACE_DAYS);
+    // Capping the day keeps Feb 29 (or a bad "Feb 31") from rolling into March; `add` rejects invalid days.
+    const candidate = Date.UTC(year, month - 1, Math.min(day, 28), 12);
+    return candidate < grace.getTime() ? year + 1 : year;
+  };
   const shift = (amount: number) => {
     const date = new Date(`${reference}T12:00:00Z`);
     date.setUTCDate(date.getUTCDate() + amount);
@@ -64,9 +79,8 @@ export function guessDay(text: string, reference = todayDay()): string | null {
   for (const match of input.matchAll(/\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{4}))?\b/g)) {
     const a = Number(match[1]);
     const b = Number(match[2]);
-    const year = Number(match[3] || reference.slice(0, 4));
-    if (a === b || a > 12) add(year, b, a);
-    else if (b > 12) add(year, a, b);
+    if (a === b || a > 12) add(yearFor(match[3], b, a), b, a);
+    else if (b > 12) add(yearFor(match[3], a, b), a, b);
     else uncertain = true; // 03/04 could mean March 4 or April 3.
   }
   const months = MONTH_NAMES.map(name => `${name}|${name.slice(0, 3)}`).join("|");
@@ -76,7 +90,8 @@ export function guessDay(text: string, reference = todayDay()): string | null {
     for (const match of input.matchAll(pattern)) {
       const month = pattern === monthFirst ? match[1] : match[2];
       const day = pattern === monthFirst ? match[2] : match[1];
-      add(Number(match[3] || reference.slice(0, 4)), MONTH_NAMES.findIndex(name => name.startsWith(month)) + 1, Number(day));
+      const monthNumber = MONTH_NAMES.findIndex(name => name.startsWith(month)) + 1;
+      add(yearFor(match[3], monthNumber, Number(day)), monthNumber, Number(day));
     }
   }
   const relativeOffsets: Record<string, number> = {
